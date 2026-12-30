@@ -395,7 +395,7 @@ CVE-2026-56811
 # PATCHED IN OVERRIDE. Fixed in the shipped image; listed only because the CI
 # fs scan reads the cloned upstream mix.lock, which still pins plug 1.18.1.
 # dockerfiles/Dockerfile.override unlocks plug with the requirement narrowed
-# to "~> 1.18.5", re-resolves, and verifies that the lock moved to 1.18.5+
+# to "~> 1.20.6", re-resolves, and verifies that the lock moved to 1.20.6+
 # and that no other lock entry changed (see "Plug patch" in its header). This is the one documented
 # exception to the "never fork upstream lockfiles" rule.
 # ============================================================================
@@ -406,8 +406,11 @@ CVE-2026-56811
 # always decodes the query string (1 MB default) plus urlencoded bodies
 # (parsers :urlencoded, pass "*/*"). Too exposed to waive, hence the patch.
 # CVE-2026-8468 — plug 1.18.1, unbounded multipart header buffering (DoS).
-# Fixed by the same bump (1.18.2 carries it).
+# Fixed by the same bump.
+# The bump target is 1.20.6 because 1.18.5 is affected by CVE-2026-130409 and
+# CVE-2026-135639 (pre-auth memory exhaustion). Trivy does not report those
+# two, so they have no line here.
 # REVERT IF: the plug patch is removed from Dockerfile.override, or its guard
-# fails. Drop both lines once upstream's mix.lock pins plug >= 1.18.5.
+# fails. Drop both lines once upstream's mix.lock pins plug >= 1.20.5.
 CVE-2026-54892
 CVE-2026-8468
