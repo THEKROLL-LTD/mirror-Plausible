@@ -66,6 +66,13 @@
 # Note: the CI fs scan reads the cloned upstream mix.lock, not the patched
 # one, so it still reports both CVEs. .trivyignore carries them with
 # "patched in override" as the reason.
+# Known residual exposure (2026-12-30, issue #20): plug 1.18.5 is affected
+# by CVE-2026-130409 (deeply nested parameter keys) and CVE-2026-135639
+# (unlimited multipart header lines), both HIGH, memory exhaustion, no
+# login needed, disclosed 2026-12-22. Trivy does not report them; they show
+# up in the `mix deps.get` advisory output. Fixed in 1.20.5 only, there is
+# no 1.18 backport, so the fix is a minor bump and outside the patch-release
+# exception above. Open decision, see the v3.2.2 update PR.
 # REVERT IF: upstream ships plug >= 1.18.5 in mix.lock (expected with the
 # next CE release), or this step's guard fails.
 #
