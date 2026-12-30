@@ -41,7 +41,8 @@
 #
 # Everything else is preserved: MIX_ENV=ce, USER 999 nonroot, ENTRYPOINT,
 # EXPOSE 8000, VOLUME /var/lib/plausible, CMD ["run"]. Apart from the plug
-# patch, no application source or lockfile is modified.
+# patch and a one-line fix in the tailwind downloader (build tool, see
+# below), no application source or lockfile is modified.
 #
 # Plug patch (2026-11-17, issue #12; raised to 1.20.6 on 2026-12-30, #20)
 # ----------------------------------------------------------------------
@@ -79,6 +80,19 @@
 # other local users, fix 1.21.0). Single-user container, not relevant here.
 # REVERT IF: upstream ships plug >= 1.20.5 in mix.lock (expected with the
 # next CE release), or this step's guard fails.
+#
+# Tailwind TLS patch (2026-12-30)
+# -------------------------------
+# The tailwind Hex package 0.4.1 downloads the Tailwind CLI from github.com
+# with a hardcoded `depth: 2` TLS option. Since 2026-12-26 github.com serves
+# a longer certificate chain, so every uncached build fails with
+# {bad_cert, max_path_length_reached}. Fixed upstream in tailwind 0.5.3 by
+# dropping the option (phoenixframework/tailwind#144). We drop the same line
+# in the fetched source. Peer and hostname verification stay on, only the
+# chain length falls back to the OTP default. Build-time only; mix.lock and
+# the Tailwind CLI version (4.1.12) are unchanged.
+# REVERT IF: upstream pins tailwind >= 0.5.3 (master already does); the guard
+# then fails the build.
 #
 # When upstream bumps Elixir/Erlang/Alpine in their Dockerfile (visible
 # at https://github.com/plausible/analytics/blob/master/Dockerfile), the
@@ -134,7 +148,12 @@ RUN grep -q '"plug": {:hex, :plug, "1.18.1",' mix.lock || \
     cmp -s /tmp/a /tmp/b || \
       { echo "plug patch: mix.lock changed beyond the plug entry" >&2; diff /tmp/a /tmp/b >&2; exit 1; }
 
+# Tailwind TLS patch, see header. Guard first: fails once upstream's pinned
+# tailwind no longer carries the limit, then delete this patch.
 RUN mix deps.get --only ${MIX_ENV} && \
+    { [ "$(grep -c '^ *depth: 2,$' deps/tailwind/lib/tailwind.ex)" = 1 ] || \
+      { echo "tailwind patch: 'depth: 2' not found in deps/tailwind, remove the patch from Dockerfile.override" >&2; exit 1; }; } && \
+    sed -i '/^ *depth: 2,$/d' deps/tailwind/lib/tailwind.ex && \
     mix deps.compile
 
 COPY assets/package.json assets/package-lock.json ./assets/
