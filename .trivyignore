@@ -1,10 +1,15 @@
 # .trivyignore — reviewed and accepted Trivy findings for mirror-Plausible.
 #
-# Reviewed:  2026-11-17 against plausible/analytics v3.2.1 (issue #12;
-#            supersedes the unmerged waiver PR #16)
-# Revisit:   2027-01-17 by default, or on the next upstream tag, whichever
+# Reviewed:  2026-12-30 against plausible/analytics v3.2.2 (issue #20).
+#            v3.2.1 -> v3.2.2 changes pagination.ex, one settings template,
+#            tests and the changelog. mix.lock, both package-lock.json files
+#            and every file cited below are identical in the two tags.
+# Revisit:   2027-02-28 by default, or on the next upstream tag, whichever
 #            comes first. Every "REVERT IF" below must be re-grepped on each
-#            upstream bump; line numbers refer to v3.2.1.
+#            upstream bump; line numbers refer to v3.2.2.
+#            Upstream master already pins newer plug, phoenix, cowboy, cowlib,
+#            mint, hpax, req, hackney and postgrex, so the next CE release
+#            should clear most of the Hex section.
 #
 # Deployment assumptions the "REVERT IF" markers guard:
 #   - Plausible runs behind a reverse proxy that terminates TLS and enforces
@@ -23,7 +28,7 @@
 
 # CVE-2026-22029 — @remix-run/router open-redirect XSS (HIGH, CVSS 8.0).
 # Fix lands in @remix-run/router 1.23.2 / react-router 7.11.1+.
-# Plausible v3.2.1 pulls 1.18.0 transitively via react-router-dom ^6.25.1
+# Plausible v3.2.2 pulls 1.18.0 transitively via react-router-dom ^6.25.1
 # in assets/dependencies — shipped in the dashboard JS bundle.
 #
 # Exploit prerequisite: the application must call redirect(unsafeUrl) from
@@ -33,7 +38,7 @@
 #
 # Plausible uses createBrowserRouter + <RouterProvider> (Data Mode), but
 # defines routes purely as { path, element } objects. Grep across
-# assets/js/ at v3.2.1 (re-checked 2026-11-17): zero matches for `loader:`, zero for `redirect(`,
+# assets/js/ at v3.2.2 (re-checked 2026-12-30): zero matches for `loader:`, zero for `redirect(`,
 # zero imports of `redirect` from react-router. The vulnerable code path
 # is absent in the current dashboard implementation, so the open-redirect
 # sink does not exist.
@@ -43,13 +48,29 @@
 # realized impact.
 #
 # Revisit when Plausible upgrades to react-router 7+ or starts using
-# loaders/actions, or by 2027-01-17 — whichever first.
+# loaders/actions, or by 2027-02-28 — whichever first.
 CVE-2026-22029
+
+# CVE-2026-139998 — react-router 6.25.1, excessive CPU in regex-based route
+# matching on crafted long paths (HIGH, DoS). Added 2026-12-30.
+# Fix 7.18.3 / 8.3.1 only, a major outside upstream's ^6.25.1; there is no
+# 6.x fix.
+# The advisory covers browser and server. Only the browser applies here:
+# react-router runs in the dashboard bundle (assets/js/dashboard/router.tsx,
+# createBrowserRouter). There is no server-side rendering and no node in the
+# runtime image; the server routes with Phoenix.
+# Reachability: a victim has to open a crafted dashboard or shared-link URL.
+# The path is capped at 8192 bytes by cowboy (config/runtime.exs:368,
+# max_request_line_length). Worst case is a hanging browser tab for that one
+# user, no server impact and no data exposure.
+# REVERT IF: the dashboard is rendered server-side, or upstream moves to
+# react-router >= 7.
+CVE-2026-139998
 
 # CVE-2026-26996, CVE-2026-27903, CVE-2026-27904 — minimatch ReDoS family
 # (each HIGH, CVSS 7.5, DoS only).
 # Fixes are spread across minimatch branches; floor for all three is 3.1.4.
-# Plausible v3.2.1 pulls minimatch 3.1.2 transitively through eslint,
+# Plausible v3.2.2 pulls minimatch 3.1.2 transitively through eslint,
 # jest, prettier, stylelint, tsc — all in assets/devDependencies.
 #
 # Exploit prerequisite for the entire family: the GLOB PATTERN itself
@@ -71,7 +92,7 @@ CVE-2026-22029
 # reachable at runtime by any image consumer.
 #
 # Revisit when Plausible bumps the dev-tool transitive chain (typically
-# follows naturally on the next eslint/jest minor), or by 2027-01-17 —
+# follows naturally on the next eslint/jest minor), or by 2027-02-28 —
 # whichever first.
 CVE-2026-26996
 CVE-2026-27903
@@ -80,7 +101,7 @@ CVE-2026-27904
 # CVE-2026-27606 — rollup arbitrary file write via path traversal
 # (HIGH, CVSS 9.8). The 9.8 score reflects worst-case library-API
 # exposure; the realised exposure in Plausible is much narrower.
-# Fix lands in rollup 4.59.0+. Plausible v3.2.1 pins rollup ^4.41.1
+# Fix lands in rollup 4.59.0+. Plausible v3.2.2 pins rollup ^4.41.1
 # in tracker/dependencies and invokes it programmatically from
 # tracker/compile.js at image build time to bundle the tracker snippet.
 #
@@ -102,15 +123,15 @@ CVE-2026-27904
 # Plausible's hardcoded inputs the sink is unreachable; with a supply-
 # chain compromise the runner is the only blast radius.
 #
-# Revisit when Plausible bumps rollup to >= 4.59.0 (likely in v3.2.1 or
-# v3.3.0 via the project's own Dependabot), or by 2027-01-17 —
+# Revisit when Plausible bumps rollup to >= 4.59.0 (expected with the next
+# CE release), or by 2027-02-28 —
 # whichever first.
 CVE-2026-27606
 
 # CVE-2026-33671 — picomatch ReDoS via crafted extglob patterns
 # (HIGH, CVSS 7.5, DoS only).
 # Fixes land in picomatch 4.0.4 / 3.0.2 / 2.3.2.
-# Plausible v3.2.1 pulls picomatch 2.3.1 (assets, transitive via the
+# Plausible v3.2.2 pulls picomatch 2.3.1 (assets, transitive via the
 # eslint ecosystem) and 4.0.3 (tracker, transitive via chokidar and
 # rollup). Same exposure shape for both — single waiver covers both rows.
 #
@@ -130,11 +151,11 @@ CVE-2026-27606
 #
 # Revisit when Plausible bumps the affected transitive chain (next
 # chokidar / eslint / rollup minor typically pulls picomatch >= 4.0.4),
-# or by 2027-01-17 — whichever first.
+# or by 2027-02-28 — whichever first.
 CVE-2026-33671
 
 # -----------------------------------------------------------------------------
-# Runtime Elixir/Erlang HTTP-stack waivers (Plausible v3.2.1)
+# Runtime Elixir/Erlang HTTP-stack waivers (Plausible v3.2.2)
 # -----------------------------------------------------------------------------
 # Six HIGH CVEs in upstream's mix.lock that were disclosed after the v3.2.1
 # tag was cut. Plausible has not yet released a bump; the alternative to
@@ -164,7 +185,7 @@ CVE-2026-33671
 #    `Postgrex.Notifications.listen/3`. Plausible's pubsub uses fixed,
 #    source-defined channel atoms (`Plausible.PubSub.*`); no admin UI,
 #    API endpoint, or background job synthesises channel names from
-#    request data. Re-grepped 2026-11-17 at v3.2.1: there is no call to
+#    request data. Re-grepped 2026-12-30 at v3.2.2: there is no call to
 #    `Notifications.listen` anywhere in lib/. The injection sink does not
 #    exist in the application's call graph.
 #
@@ -185,12 +206,12 @@ CVE-2026-33671
 # REVERT IF: the cowboy HTTP frontend is exposed without a reverse proxy.
 # Revisit when Plausible cuts a release that bumps mix.lock for any of
 # cowboy/cowlib/plug_cowboy/phoenix/postgrex (a single upstream release
-# almost always carries the whole HTTP stack), or by 2027-01-17 —
+# almost always carries the whole HTTP stack), or by 2027-02-28 —
 # whichever first. At revisit time, drop the corresponding CVE lines.
 
 # CVE-2026-32687 — postgrex 0.21.1 → 0.22.2.
 # Channel-name SQL injection in Postgrex.Notifications.listen/3.
-# Sink unreachable in Plausible v3.2.1 (no Notifications.listen call site).
+# Sink unreachable in Plausible v3.2.2 (no Notifications.listen call site).
 # REVERT IF: any code path calls Postgrex.Notifications.listen.
 CVE-2026-32687
 
@@ -294,14 +315,26 @@ CVE-2026-73086
 # REVERT IF: hackney becomes the adapter for any client with a non-fixed peer.
 CVE-2026-47071
 
-# mint 1.7.1 — HTTP/2 client DoS: unbounded streams map growth via
-# PUSH_PROMISE without follow-up HEADERS (48862), and CONTINUATION/HEADERS
-# frame flood (49754). Fix 1.9.0. Transitive via finch 0.20.0.
-# Both require a malicious HTTP/2 SERVER. mint is the transport under Finch,
+# mint 1.7.1 — client-side DoS, all three need a malicious SERVER:
+#   48862  HTTP/2, unbounded streams map growth via PUSH_PROMISE (fix 1.9.0)
+#   49754  HTTP/2, CONTINUATION/HEADERS frame flood (fix 1.9.0)
+#   56810  HTTP/1, one huge declared chunk is buffered in full (fix 1.9.1,
+#          added 2026-12-30)
+# hpax 1.0.3 — unbounded HPACK integer decoding, CPU DoS (58226, fix 1.0.4,
+# added 2026-12-30). hpax is pulled by mint only and decodes the RESPONSE
+# headers of HTTP/2 servers. It is not in the inbound path: our HTTP server
+# is cowboy, which uses cowlib's own HPACK code.
+# HTTP/2 is off by default: finch 0.20.0 defaults to protocols [:http1], and
+# the only pool that sets [:http2] is the remote persistor
+# (lib/plausible/application.ex:303), created only when PERSISTOR_BACKEND is
+# changed from "embedded" (config/runtime.exs:145). So 48862, 49754 and 58226
+# need the operator's own persistor as attacker. 56810 applies to HTTP/1 and
+# rests on the peers being fixed. mint is the transport under Finch,
 # which backs Plausible.HTTPClient. Every caller targets a fixed host:
 #   google/http.ex, google/ga4/http.ex   Google APIs
 #   billing/paddle_api.ex                Paddle
 #   sentry/client.ex                     operator-configured DSN
+#   s3/client.ex                         operator-configured S3 endpoint
 #   plausible_web/captcha.ex             hCaptcha
 #   plausible_web/controllers/avatar_controller.ex  www.gravatar.com (pinned)
 #   plausible_web/plugs/favicon.ex       icons.duckduckgo.com, via a static
@@ -310,9 +343,16 @@ CVE-2026-47071
 # site domains, but it does not — it maps a referer source to a hostname from
 # that committed JSON file and proxies DuckDuckGo's icon service. No caller
 # fetches an attacker-chosen URL.
-# REVERT IF: any HTTPClient caller starts fetching a user-supplied URL.
+# The ClickHouse driver (ch 0.5.7) uses mint directly; its peer is our own DB.
+# extra/lib (SSO domain verification, installation checks) does fetch
+# user-supplied URLs, but it is Enterprise-only and not compiled with
+# MIX_ENV=ce (mix.exs:59).
+# REVERT IF: any HTTPClient caller starts fetching a user-supplied URL, or
+# PERSISTOR_BACKEND points at a host we do not run.
 CVE-2026-48862
 CVE-2026-49754
+CVE-2026-56810
+CVE-2026-58226
 
 # req 0.5.16 — unbounded archive/compression extraction driven by the response
 # content-type, i.e. a decompression bomb from the server (HIGH). Fix 0.6.1,
@@ -355,7 +395,7 @@ CVE-2026-56811
 # PATCHED IN OVERRIDE. Fixed in the shipped image; listed only because the CI
 # fs scan reads the cloned upstream mix.lock, which still pins plug 1.18.1.
 # dockerfiles/Dockerfile.override unlocks plug with the requirement narrowed
-# to "~> 1.18.5", re-resolves, and verifies that the lock moved to 1.18.5+
+# to "~> 1.20.6", re-resolves, and verifies that the lock moved to 1.20.6+
 # and that no other lock entry changed (see "Plug patch" in its header). This is the one documented
 # exception to the "never fork upstream lockfiles" rule.
 # ============================================================================
@@ -366,8 +406,11 @@ CVE-2026-56811
 # always decodes the query string (1 MB default) plus urlencoded bodies
 # (parsers :urlencoded, pass "*/*"). Too exposed to waive, hence the patch.
 # CVE-2026-8468 — plug 1.18.1, unbounded multipart header buffering (DoS).
-# Fixed by the same bump (1.18.2 carries it).
+# Fixed by the same bump.
+# The bump target is 1.20.6 because 1.18.5 is affected by CVE-2026-130409 and
+# CVE-2026-135639 (pre-auth memory exhaustion). Trivy does not report those
+# two, so they have no line here.
 # REVERT IF: the plug patch is removed from Dockerfile.override, or its guard
-# fails. Drop both lines once upstream's mix.lock pins plug >= 1.18.5.
+# fails. Drop both lines once upstream's mix.lock pins plug >= 1.20.5.
 CVE-2026-54892
 CVE-2026-8468

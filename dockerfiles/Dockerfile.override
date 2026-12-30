@@ -35,7 +35,7 @@
 #     musl/openssl ABI is unchanged; the builder stays on upstream's
 #     3.22.2 image because hexpm publishes Elixir 1.19.4/OTP 27.3.4.6
 #     only for that Alpine patch.
-#   - ONE DEPENDENCY PATCH: plug is bumped 1.18.1 -> 1.18.5 inside the
+#   - ONE DEPENDENCY PATCH: plug is bumped 1.18.1 -> 1.20.6 inside the
 #     build (see "Plug patch" below). This is a deliberate, documented
 #     exception to this pipeline's "never fork upstream lockfiles" rule.
 #
@@ -43,8 +43,8 @@
 # EXPOSE 8000, VOLUME /var/lib/plausible, CMD ["run"]. Apart from the plug
 # patch, no application source or lockfile is modified.
 #
-# Plug patch (2026-11-17, issue #12)
-# ----------------------------------
+# Plug patch (2026-11-17, issue #12; raised to 1.20.6 on 2026-12-30, #20)
+# ----------------------------------------------------------------------
 # CVE-2026-54892: Plug.Conn.Query.decode is quadratic in the number of
 # bracket levels (a[a][a]...=1). PlausibleWeb.Endpoint runs Plug.Parsers
 # (endpoint.ex:75, parsers :urlencoded/:multipart/:json, pass "*/*")
@@ -53,20 +53,31 @@
 # including the public, unauthenticated POST /api/event: one request can
 # pin a BEAM scheduler for minutes. That is pre-auth on our public
 # surface, so it is not waivable.
-# Why a patch instead of waiting: the fix (1.18.3) is a patch release
-# inside upstream's own requirement ({:plug, "~> 1.13", override: true}).
-# We take the newest 1.18 patch (1.18.5, 2026-07-09), which has dependency
-# requirements identical to 1.18.1 (mime, plug_crypto, telemetry), so only
-# the plug line in mix.lock moves; a guard enforces that. It also carries
-# the 1.18.2 multipart fix (CVE-2026-8468).
-# The requirement is narrowed to "~> 1.18.5" (>= 1.18.5, < 1.19) so the
+# Second round (2026-12-30, issue #20): 1.18.5, our first target, turned out
+# to be affected by CVE-2026-130409 (memory exhaustion from many deeply
+# nested parameter keys) and CVE-2026-135639 (unlimited header lines per
+# multipart part). Both HIGH, both pre-auth through the same Plug.Parsers
+# call, fixed in 1.20.5 only, no 1.18 backport. One 1 MB urlencoded body
+# held 109 MB of process heap on 1.18.5; 1.20.6 rejects it. Trivy does not
+# report these two, they show up in the `mix deps.get` advisory output:
+# read that list on every upstream bump.
+# Why a patch instead of waiting: 1.20.6 is inside upstream's own
+# requirement ({:plug, "~> 1.13", override: true}) and is what upstream
+# master pins already. It is a MINOR bump, so it goes beyond the original
+# patch-release-only exception; approved by Sven on 2026-12-30.
+# Its dependency requirements are identical to 1.18.1 (mime, plug_crypto,
+# telemetry), so only the plug line in mix.lock moves; a guard enforces
+# that. It also carries the fixes for CVE-2026-54892 and CVE-2026-8468.
+# The requirement is narrowed to "~> 1.20.6" (>= 1.20.6, < 1.21) so the
 # resolution cannot jump a minor. The step FAILS THE BUILD when upstream's
-# lock no longer pins plug 1.18.1 or the mix.exs line has changed: that
-# is the signal to delete this patch, not to adapt it.
+# lock no longer pins plug 1.18.1 or the mix.exs line has changed: delete
+# this patch if upstream then pins plug >= 1.20.5, otherwise review it.
 # Note: the CI fs scan reads the cloned upstream mix.lock, not the patched
-# one, so it still reports both CVEs. .trivyignore carries them with
-# "patched in override" as the reason.
-# REVERT IF: upstream ships plug >= 1.18.5 in mix.lock (expected with the
+# one, so it still reports CVE-2026-54892 and CVE-2026-8468. .trivyignore
+# carries them with "patched in override" as the reason.
+# Still open in 1.20.6: CVE-2026-155471 (LOW, upload temp files readable by
+# other local users, fix 1.21.0). Single-user container, not relevant here.
+# REVERT IF: upstream ships plug >= 1.20.5 in mix.lock (expected with the
 # next CE release), or this step's guard fails.
 #
 # When upstream bumps Elixir/Erlang/Alpine in their Dockerfile (visible
@@ -112,12 +123,12 @@ RUN grep -q '"plug": {:hex, :plug, "1.18.1",' mix.lock || \
       { echo "plug patch: upstream mix.lock no longer pins plug 1.18.1, remove the patch from Dockerfile.override" >&2; exit 1; } && \
     grep -q '{:plug, "~> 1.13", override: true}' mix.exs || \
       { echo "plug patch: mix.exs plug requirement changed upstream, review the patch" >&2; exit 1; } && \
-    sed -i 's/{:plug, "~> 1.13", override: true}/{:plug, "~> 1.18.5", override: true}/' mix.exs && \
+    sed -i 's/{:plug, "~> 1.13", override: true}/{:plug, "~> 1.20.6", override: true}/' mix.exs && \
     cp mix.lock /tmp/mix.lock.upstream && \
     mix deps.unlock plug && \
     mix deps.get --only ${MIX_ENV} && \
-    grep -Eq '"plug": [{]:hex, :plug, "1[.]18[.]([5-9]|[1-9][0-9])",' mix.lock || \
-      { echo "plug patch: mix.lock did not resolve to plug >= 1.18.5 (< 1.19)" >&2; exit 1; } && \
+    grep -Eq '"plug": [{]:hex, :plug, "1[.]20[.]([6-9]|[1-9][0-9])",' mix.lock || \
+      { echo "plug patch: mix.lock did not resolve to plug >= 1.20.6 (< 1.21)" >&2; exit 1; } && \
     grep -v '^  "plug": ' /tmp/mix.lock.upstream > /tmp/a && \
     grep -v '^  "plug": ' mix.lock > /tmp/b && \
     cmp -s /tmp/a /tmp/b || \
